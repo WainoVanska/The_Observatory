@@ -217,3 +217,19 @@ inline TangentBasis calculateTangentBasis(const glm::vec3& p1,
     return basis;
 }
 } // namespace graphics_scene_detail
+
+struct GpuDebugGroup
+{
+    explicit GpuDebugGroup(const char* name)
+    {
+        glPushDebugGroup(GL_DEBUG_SOURCE_APPLICATION, 0, -1, name);
+    }
+
+    ~GpuDebugGroup()
+    {
+        glPopDebugGroup();
+    }
+
+    GpuDebugGroup(const GpuDebugGroup&) = delete;
+    GpuDebugGroup& operator=(const GpuDebugGroup&) = delete;
+};

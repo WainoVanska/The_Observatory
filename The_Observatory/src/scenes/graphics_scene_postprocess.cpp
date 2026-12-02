@@ -178,6 +178,8 @@ void GraphicsScene::blurBrightAreas()
 
     glUseProgram(gaussianBlurShaderProgram);
 
+    glViewport(0, 0, framebufferWidth / 2, framebufferHeight / 2);
+
     glBindVertexArray(screenQuadVAO);
 
     for (unsigned int pass = 0; pass < blurPassCount; pass++)
@@ -212,6 +214,8 @@ void GraphicsScene::blurBrightAreas()
     blurredBloomTexture = pingPongTextures[!horizontal];
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+
+    glViewport(0, 0, framebufferWidth, framebufferHeight);
 }
 
 void GraphicsScene::createScreenQuad()

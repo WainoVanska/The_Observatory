@@ -23,3 +23,4 @@ Weekly notes documenting the development of The Observatory, including implement
 * [Week 15](week15.md)
 * [Week 16](week16.md)
 * [Week 17](week17.md)
+* [Week 18](week18.md)

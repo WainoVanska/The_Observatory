@@ -59,7 +59,7 @@ void GraphicsScene::init(int width, int height, FreeCamera* camera)
     createGlassPaneMesh();
     createFramebuffer(width, height);
     createBloomFramebuffer(width, height);
-    createPingPongFramebuffers(width, height);
+    createPingPongFramebuffers(width / 2, height / 2);
     createScreenQuad();
     createDirectionalShadowMap();
     createPointShadowMaps();
@@ -356,151 +356,198 @@ void GraphicsScene::draw(const glm::mat4& view,
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_CULL_FACE);
 
-    if (outdoorModeEnabled)
     {
-        lightSpaceMatrix = createDirectionalLightSpaceMatrix(sunDirection());
+        GpuDebugGroup group("Shadows");
 
-        renderDirectionalShadowMap(lightSpaceMatrix);
-    }
-    else if (movableLightModeEnabled)
-    {
-        renderPointShadowMap(lighting.primaryPosition, pointDepthCubemaps[0]);
-
-        fixedPointShadowMapsValid[0] = false;
-    }
-    else
-    {
-        for (std::size_t i = 0; i < ROOM_POINT_LIGHT_COUNT; ++i)
+        if (outdoorModeEnabled)
         {
-            if (fixedPointShadowMapsValid[i])
-            {
-                continue;
-            }
+            lightSpaceMatrix = createDirectionalLightSpaceMatrix(sunDirection());
 
-            renderPointShadowMap(ROOM_POINT_LIGHT_POSITIONS[i], pointDepthCubemaps[i]);
-
-            fixedPointShadowMapsValid[i] = true;
+            renderDirectionalShadowMap(lightSpaceMatrix);
         }
-    }
-
-    glViewport(0, 0, framebufferWidth, framebufferHeight);
-    glBindFramebuffer(GL_FRAMEBUFFER, multisampleFramebuffer);
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_STENCIL_TEST);
-    glEnable(GL_CULL_FACE);
-    glClearColor(0.08f, 0.08f, 0.12f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
-
-    if (normalDebugEnabled)
-    {
-        glUseProgram(normalDebugShaderProgram);
-        setMatrix(normalDebugUniforms.view, view);
-        setMatrix(normalDebugUniforms.projection, projection);
-        drawNormalDebugObjects();
-        drawBackpackNormalDebug(view, projection);
-    }
-
-    glUseProgram(shaderProgram);
-    setMatrix(lightingUniforms.lightSpaceMatrix, lightSpaceMatrix);
-    bindTexture(GL_TEXTURE3, GL_TEXTURE_2D, directionalDepthMap);
-    bindPointShadowMaps(lightingUniforms, pointDepthCubemaps);
-    glUniform1f(lightingUniforms.pointShadowFarPlane, POINT_SHADOW_FAR_PLANE);
-    glUniform1i(lightingUniforms.pointShadowsEnabled, !outdoorModeEnabled);
-    configureLighting(lightingUniforms, context, lighting);
-    uploadRoomPointLights(lightingUniforms, lighting.primaryPosition, movableLightModeEnabled, outdoorModeEnabled);
-
-    glStencilMask(0x00);
-    drawLitObjects();
-
-    if (!outdoorModeEnabled)
-    {
-        glUseProgram(normalMappingShaderProgram);
-
-        setVector(normalMappingUniforms.flashlightPos, context.cameraPosition);
-        setVector(normalMappingUniforms.flashlightDir, context.cameraFront);
-        glUniform1i(normalMappingUniforms.flashlightEnabled, lighting.flashlightEnabled);
-        glUniform1f(normalMappingUniforms.flashlightCutOff, glm::cos(glm::radians(FLASHLIGHT_INNER_ANGLE)));
-        glUniform1f(normalMappingUniforms.flashlightOuterCutOff, glm::cos(glm::radians(FLASHLIGHT_OUTER_ANGLE)));
-
-        drawNormalMappedRoomWalls(context, lighting);
-        drawNormalMappedFloorAndCeiling(context, lighting);
-    }
-
-    drawMiniPlanetSystem(context, lighting);
-
-    if (outlineEnabled)
-    {
-        glStencilFunc(GL_ALWAYS, 1, 0xFF);
-        glStencilMask(0xFF);
-        drawBackpack(context, lighting);
-
-        glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
-        glStencilMask(0x00);
-        drawBackpackOutline(view, projection);
-
-        glStencilMask(0xFF);
-        glStencilFunc(GL_ALWAYS, 0, 0xFF);
-    }
-    else
-    {
-        glStencilMask(0x00);
-        drawBackpack(context, lighting);
-        glStencilMask(0xFF);
-    }
-
-    glStencilMask(0x00);
-    glUseProgram(lampShaderProgram);
-    setMatrix(lampUniforms.view, view);
-    setMatrix(lampUniforms.projection, projection);
-
-    if (!outdoorModeEnabled)
-    {
-        if (movableLightModeEnabled)
+        else if (movableLightModeEnabled)
         {
-            drawLampMarker(lighting.primaryPosition, glm::vec3(1.0f, 1.0f, 0.3f));
+            renderPointShadowMap(lighting.primaryPosition, pointDepthCubemaps[0]);
+
+            fixedPointShadowMapsValid[0] = false;
         }
         else
         {
-            for (const glm::vec3& fixedLightPosition : ROOM_POINT_LIGHT_POSITIONS)
+            for (std::size_t i = 0; i < ROOM_POINT_LIGHT_COUNT; ++i)
             {
-                drawLampMarker(fixedLightPosition, glm::vec3(1.0f, 1.0f, 0.3f));
+                if (fixedPointShadowMapsValid[i])
+                {
+                    continue;
+                }
+
+                renderPointShadowMap(ROOM_POINT_LIGHT_POSITIONS[i], pointDepthCubemaps[i]);
+
+                fixedPointShadowMapsValid[i] = true;
             }
         }
-        if (light2Enabled)
+    }
+
+    {
+        GpuDebugGroup mainPass("Main pass");
+
+        glViewport(0, 0, framebufferWidth, framebufferHeight);
+        glBindFramebuffer(GL_FRAMEBUFFER, multisampleFramebuffer);
+        glEnable(GL_DEPTH_TEST);
+        glEnable(GL_STENCIL_TEST);
+        glEnable(GL_CULL_FACE);
+        glClearColor(0.08f, 0.08f, 0.12f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+
+        if (normalDebugEnabled)
         {
-            drawLampMarker(lighting.secondaryPosition, lighting.secondaryColor);
+            GpuDebugGroup group("Normal debug");
+
+            glUseProgram(normalDebugShaderProgram);
+            setMatrix(normalDebugUniforms.view, view);
+            setMatrix(normalDebugUniforms.projection, projection);
+            drawNormalDebugObjects();
+            drawBackpackNormalDebug(view, projection);
+        }
+
+        {
+            GpuDebugGroup group("Lit objects");
+
+            glUseProgram(shaderProgram);
+            setMatrix(lightingUniforms.lightSpaceMatrix, lightSpaceMatrix);
+            bindTexture(GL_TEXTURE3, GL_TEXTURE_2D, directionalDepthMap);
+            bindPointShadowMaps(lightingUniforms, pointDepthCubemaps);
+            glUniform1f(lightingUniforms.pointShadowFarPlane, POINT_SHADOW_FAR_PLANE);
+            glUniform1i(lightingUniforms.pointShadowsEnabled, !outdoorModeEnabled);
+            configureLighting(lightingUniforms, context, lighting);
+            uploadRoomPointLights(lightingUniforms,
+                                  lighting.primaryPosition,
+                                  movableLightModeEnabled,
+                                  outdoorModeEnabled);
+
+            glStencilMask(0x00);
+            drawLitObjects();
+        }
+
+        if (!outdoorModeEnabled)
+        {
+            GpuDebugGroup group("Room walls");
+
+            glUseProgram(normalMappingShaderProgram);
+
+            setVector(normalMappingUniforms.flashlightPos, context.cameraPosition);
+            setVector(normalMappingUniforms.flashlightDir, context.cameraFront);
+            glUniform1i(normalMappingUniforms.flashlightEnabled, lighting.flashlightEnabled);
+            glUniform1f(normalMappingUniforms.flashlightCutOff, glm::cos(glm::radians(FLASHLIGHT_INNER_ANGLE)));
+            glUniform1f(normalMappingUniforms.flashlightOuterCutOff, glm::cos(glm::radians(FLASHLIGHT_OUTER_ANGLE)));
+
+            drawNormalMappedRoomWalls(context, lighting);
+            drawNormalMappedFloorAndCeiling(context, lighting);
+        }
+
+        {
+            GpuDebugGroup group("Planets + asteroids");
+            drawMiniPlanetSystem(context, lighting);
+        }
+
+        {
+            GpuDebugGroup group("Backpack");
+
+            if (outlineEnabled)
+            {
+                glStencilFunc(GL_ALWAYS, 1, 0xFF);
+                glStencilMask(0xFF);
+                drawBackpack(context, lighting);
+
+                glStencilFunc(GL_NOTEQUAL, 1, 0xFF);
+                glStencilMask(0x00);
+                drawBackpackOutline(view, projection);
+
+                glStencilMask(0xFF);
+                glStencilFunc(GL_ALWAYS, 0, 0xFF);
+            }
+            else
+            {
+                glStencilMask(0x00);
+                drawBackpack(context, lighting);
+                glStencilMask(0xFF);
+            }
+        }
+
+        {
+            GpuDebugGroup group("Lamps");
+
+            glStencilMask(0x00);
+            glUseProgram(lampShaderProgram);
+            setMatrix(lampUniforms.view, view);
+            setMatrix(lampUniforms.projection, projection);
+
+            if (!outdoorModeEnabled)
+            {
+                if (movableLightModeEnabled)
+                {
+                    drawLampMarker(lighting.primaryPosition, glm::vec3(1.0f, 1.0f, 0.3f));
+                }
+                else
+                {
+                    for (const glm::vec3& fixedLightPosition : ROOM_POINT_LIGHT_POSITIONS)
+                    {
+                        drawLampMarker(fixedLightPosition, glm::vec3(1.0f, 1.0f, 0.3f));
+                    }
+                }
+                if (light2Enabled)
+                {
+                    drawLampMarker(lighting.secondaryPosition, lighting.secondaryColor);
+                }
+            }
+
+            glStencilMask(0xFF);
+        }
+
+        if (skybox)
+        {
+            GpuDebugGroup group("Skybox");
+            skybox->Render(projection);
         }
     }
 
-    glStencilMask(0xFF);
-
-    if (skybox)
     {
-        skybox->Render(projection);
+        GpuDebugGroup group("MSAA resolve");
+
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, multisampleFramebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+        glBlitFramebuffer(0,
+                          0,
+                          framebufferWidth,
+                          framebufferHeight,
+                          0,
+                          0,
+                          framebufferWidth,
+                          framebufferHeight,
+                          GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT,
+                          GL_NEAREST);
     }
 
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, multisampleFramebuffer);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
-    glBlitFramebuffer(0,
-                      0,
-                      framebufferWidth,
-                      framebufferHeight,
-                      0,
-                      0,
-                      framebufferWidth,
-                      framebufferHeight,
-                      GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT,
-                      GL_NEAREST);
-    extractBrightAreas();
-    blurBrightAreas();
+    {
+        GpuDebugGroup group("Bloom bright");
+        extractBrightAreas();
+    }
 
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_STENCIL_TEST);
-    glDisable(GL_CULL_FACE);
-    glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT);
-    drawScreenQuad();
+    {
+        GpuDebugGroup group("Bloom blur");
+        blurBrightAreas();
+    }
+
+    {
+        GpuDebugGroup group("Composite");
+
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_STENCIL_TEST);
+        glDisable(GL_CULL_FACE);
+        glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        drawScreenQuad();
+    }
 
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_STENCIL_TEST);

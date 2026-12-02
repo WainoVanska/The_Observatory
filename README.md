@@ -22,6 +22,7 @@ https://github.com/user-attachments/assets/b5647946-5dc7-4940-89ed-c57e5c343851
 * Normal and framebuffer-depth visualization modes.
 * In-engine video recording through FFmpeg.
 * Cinematic camera paths that are rendered to video frame by frame.
+* GPU profiling and optimization with NVIDIA Nsight Graphics ([learning log, week 18](docs/learning-log/week18.md)).
 
 ### Controls
 

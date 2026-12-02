@@ -27,6 +27,7 @@ GLFWwindow* createWindow(int width, int height, const char* title)
     }
 
     glfwMakeContextCurrent(window);
+    glfwSwapInterval(0);
     glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_DISABLED);
 
     if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
